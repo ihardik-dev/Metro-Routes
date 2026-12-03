@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.models import Line, RideConnection
+from backend.app.models import Line, RideConnection, TransferEdge
 
 
 @dataclass(frozen=True)
@@ -12,6 +12,12 @@ class RideEdge:
     end_station_id: str
     route_id: str
     physical_line: str
+    duration_seconds: int
+
+
+@dataclass(frozen=True)
+class WalkingEdge:
+    end_station_id: str
     duration_seconds: int
 
 
@@ -34,3 +40,20 @@ def load_ride_graph(session: Session) -> dict[str, list[RideEdge]]:
         )
 
     return dict(graph)
+
+
+def load_network_graph(session: Session) -> dict[str, list[RideEdge | WalkingEdge]]:
+    """Load outgoing train rides and walking links by station ID."""
+    graph: dict[str, list[RideEdge | WalkingEdge]] = {
+        station_id: list(rides)
+        for station_id, rides in load_ride_graph(session).items()
+    }
+
+    for transfer in session.scalars(select(TransferEdge)):
+        walk = WalkingEdge(
+            end_station_id=transfer.end_station_id,
+            duration_seconds=transfer.duration_seconds,
+        )
+        graph.setdefault(transfer.start_station_id, []).append(walk)
+
+    return graph
