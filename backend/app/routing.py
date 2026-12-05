@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import count
@@ -16,25 +18,55 @@ class Journey:
     total_seconds: int
     transfer_count: int
 
+
 def find_fastest_journey(
     graph: dict[str, list[RideEdge | WalkingEdge]],
     origin_id: str,
     destination_id: str,
     transfer_seconds: int = 420,
 ) -> Journey | None:
+    return _find_journey(graph, origin_id, destination_id, transfer_seconds, fewest_transfers=False)
+
+
+def find_fewest_transfers_journey(
+    graph: dict[str, list[RideEdge | WalkingEdge]],
+    origin_id: str,
+    destination_id: str,
+    transfer_seconds: int = 420,
+) -> Journey | None:
+    return _find_journey(graph, origin_id, destination_id, transfer_seconds, fewest_transfers=True)
+
+
+def _find_journey(
+    graph: dict[str, list[RideEdge | WalkingEdge]],
+    origin_id: str,
+    destination_id: str,
+    transfer_seconds: int,
+    *,
+    fewest_transfers: bool,
+) -> Journey | None:
+    def priority(cost: tuple[int, int]) -> tuple[int, int]:
+        seconds, transfers = cost
+        if fewest_transfers:
+            return transfers, seconds
+        return seconds, transfers
+
     start: State = (origin_id, None)
+    # (0, 0) -> time, transfers
     best = {start: (0, 0)}
     previous: dict[State, State] = {}
 
     order = count()
-    queue = [(0, 0, next(order), start)]
+    queue = [(priority(best[start]), next(order), start)]
 
     while queue:
-        seconds, transfers, _, state = heappop(queue)
+        queued_priority, _, state = heappop(queue)
         station_id, current_line = state
 
-        if (seconds, transfers) != best[state]:
+        current_cost = best[state]
+        if queued_priority != priority(current_cost):
             continue
+        seconds, transfers = current_cost
 
         if station_id == destination_id:
             station_ids = [station_id]
@@ -59,11 +91,12 @@ def find_fastest_journey(
             next_cost = (next_seconds, next_transfers)
             old_cost = best.get(next_state)
 
-            if old_cost is not None and old_cost <= next_cost:
+            next_priority = priority(next_cost)
+            if old_cost is not None and priority(old_cost) <= next_priority:
                 continue
 
             best[next_state] = next_cost
             previous[next_state] = state
-            heappush(queue, (*next_cost, next(order), next_state))
+            heappush(queue, (next_priority, next(order), next_state))
 
     return None
