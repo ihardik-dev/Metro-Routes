@@ -34,6 +34,9 @@ class Line(Base):
 
 class StationLine(Base):
     __tablename__ = "station_lines"
+    __table_args__ = (
+        CheckConstraint("stoppage_time >= 0", name="ck_station_line_stoppage_nonnegative"),
+    )
 
     station_id: Mapped[str] = mapped_column(
         String(50), ForeignKey("stations.id"), primary_key=True
@@ -41,6 +44,7 @@ class StationLine(Base):
     line_id: Mapped[str] = mapped_column(
         String(50), ForeignKey("lines.id"), primary_key=True
     )
+    stoppage_time: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 class RideConnection(Base):
     __tablename__ = "ride_connections"
