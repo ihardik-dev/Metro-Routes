@@ -83,9 +83,12 @@ def _find_journey(
 
             if next_line is None:
                 next_transfers += 1
-            elif current_line is not None and current_line != next_line:
-                next_seconds += transfer_seconds
-                next_transfers += 1
+            elif current_line is not None:
+                if current_line == next_line:
+                    next_seconds += getattr(edge, "stoppage_time", None) or 0
+                else:
+                    next_seconds += transfer_seconds
+                    next_transfers += 1
 
             next_state = (edge.end_station_id, next_line)
             next_cost = (next_seconds, next_transfers)
