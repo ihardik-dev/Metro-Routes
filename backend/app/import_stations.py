@@ -82,16 +82,51 @@ def import_station_lines() -> int:
             route_id_by_trip_id[trip["trip_id"]] = trip["route_id"]
 
     station_line_pairs = set()
+    stop_times_by_trip_id = defaultdict(list)
 
     with STOP_TIMES_FILE.open(newline="", encoding="utf-8") as stop_times_file:
         stop_times_reader = csv.DictReader(stop_times_file)
         for stop_time in stop_times_reader:
-            route_id = route_id_by_trip_id[stop_time["trip_id"]]
+            trip_id = stop_time["trip_id"]
+            route_id = route_id_by_trip_id[trip_id]
             station_line_pairs.add((stop_time["stop_id"], route_id))
+            stop_times_by_trip_id[trip_id].append(stop_time)
+
+    stoppages_by_station_line = defaultdict(list)
+
+    for trip_id, trip_stop_times in stop_times_by_trip_id.items():
+        route_id = route_id_by_trip_id[trip_id]
+        ordered_stops = sorted(
+            trip_stop_times,
+            key=lambda stop_time: int(stop_time["stop_sequence"]),
+        )
+
+        for stop_time in ordered_stops[1:-1]:
+            arrival = stop_time["arrival_time"]
+            departure = stop_time["departure_time"]
+            if not arrival or not departure:
+                continue
+
+            stoppage_seconds = parse_gtfs_time(departure) - parse_gtfs_time(arrival)
+            if stoppage_seconds < 0:
+                raise ValueError(
+                    f"Negative stoppage time in trip {trip_id} at stop {stop_time['stop_id']}"
+                )
+
+            station_line = (stop_time["stop_id"], route_id)
+            stoppages_by_station_line[station_line].append(stoppage_seconds)
 
     with SessionLocal() as session:
         for station_id, line_id in station_line_pairs:
-            session.merge(StationLine(station_id=station_id, line_id=line_id))
+            samples = stoppages_by_station_line.get((station_id, line_id))
+            stoppage_time = round(median(samples)) if samples else None
+            session.merge(
+                StationLine(
+                    station_id=station_id,
+                    line_id=line_id,
+                    stoppage_time=stoppage_time,
+                )
+            )
         session.commit()
 
     return len(station_line_pairs)
