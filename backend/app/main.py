@@ -1,12 +1,13 @@
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.database import database_engine
+from backend.app.routers import journeys
 
 
 app = FastAPI(title="Delhi Metro Journey Planner")
+app.include_router(journeys.router)
 
 
 @app.get("/health")
