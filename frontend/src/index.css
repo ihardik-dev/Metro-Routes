@@ -51,3 +51,11 @@ button {
   text-align: left;
   cursor: pointer;
 }
+
+.find-route {
+  margin-top: 1rem;
+}
+
+.find-route:disabled {
+  cursor: default;
+}
