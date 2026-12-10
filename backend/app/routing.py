@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from itertools import count
 from typing import TYPE_CHECKING
@@ -17,6 +17,7 @@ class Journey:
     station_ids: list[str]
     total_seconds: int
     transfer_count: int
+    edges: list[RideEdge | WalkingEdge] = field(default_factory=list)
 
 
 def find_fastest_journey(
@@ -54,7 +55,7 @@ def _find_journey(
     start: State = (origin_id, None)
     # (0, 0) -> time, transfers
     best = {start: (0, 0)}
-    previous: dict[State, State] = {}
+    previous: dict[State, tuple[State, RideEdge | WalkingEdge]] = {}
 
     order = count()
     queue = [(priority(best[start]), next(order), start)]
@@ -70,11 +71,14 @@ def _find_journey(
 
         if station_id == destination_id:
             station_ids = [station_id]
+            edges = []
             while state in previous:
-                state = previous[state]
+                state, edge = previous[state]
                 station_ids.append(state[0])
+                edges.append(edge)
             station_ids.reverse()
-            return Journey(station_ids, seconds, transfers)
+            edges.reverse()
+            return Journey(station_ids, seconds, transfers, edges)
 
         for edge in graph.get(station_id, []):
             next_line = getattr(edge, "physical_line", None)
@@ -99,7 +103,7 @@ def _find_journey(
                 continue
 
             best[next_state] = next_cost
-            previous[next_state] = state
+            previous[next_state] = (state, edge)
             heappush(queue, (next_priority, next(order), next_state))
 
     return None
