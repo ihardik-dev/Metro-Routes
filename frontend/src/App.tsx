@@ -2,10 +2,31 @@ import { useEffect, useRef, useState } from 'react'
 import StationPicker from './StationPicker'
 import type { Station } from './StationPicker'
 
+type JourneyStop = {
+  id: string
+  name: string
+}
+
+type TrainLeg = {
+  kind: 'train'
+  line: string
+  towards: string | null
+  stops: JourneyStop[]
+}
+
+type WalkingLeg = {
+  kind: 'walk'
+  stops: JourneyStop[]
+}
+
+type JourneyLeg = TrainLeg | WalkingLeg
+
 type Journey = {
   station_ids: string[]
   total_seconds: number
   transfer_count: number
+  stops: JourneyStop[]
+  legs: JourneyLeg[]
 }
 
 type JourneyComparison = {
@@ -21,6 +42,50 @@ function journeySummary(journey: Journey | null) {
   const time = seconds === 0 ? `${minutes} min` : `${minutes} min ${seconds} sec`
   const transferLabel = journey.transfer_count === 1 ? 'transfer' : 'transfers'
   return `${time} · ${journey.transfer_count} ${transferLabel}`
+}
+
+function formatLineName(line: string) {
+  return line.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function JourneyDetails({ journey }: { journey: Journey | null }) {
+  if (!journey) return <p>No route found.</p>
+
+  return (
+    <div>
+      <p>{journeySummary(journey)}</p>
+      {journey.legs.length > 0 && (
+        <ol>
+          {journey.legs.map((leg, index) => {
+            const first = leg.stops[0]
+            const last = leg.stops[leg.stops.length - 1]
+            if (!first || !last) return null
+
+            if (leg.kind === 'walk') {
+              return (
+                <li key={`${leg.kind}-${first.id}-${last.id}-${index}`}>
+                  Walk: {first.name} → {last.name}
+                </li>
+              )
+            }
+
+            const stopCount = leg.stops.length - 1
+            const stopLabel = stopCount === 1 ? 'stop' : 'stops'
+            const direction = leg.towards ? ` towards ${leg.towards}` : ''
+
+            return (
+              <li key={`${leg.kind}-${leg.line}-${first.id}-${last.id}-${index}`}>
+                <strong>
+                  {formatLineName(leg.line)} Line{direction}
+                </strong>
+                : {first.name} → {last.name} ({stopCount} {stopLabel})
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </div>
+  )
 }
 
 export default function App() {
@@ -105,9 +170,9 @@ export default function App() {
       {journeys && (
         <section aria-label="Journey results" aria-live="polite">
           <h2>Fastest</h2>
-          <p>{journeySummary(journeys.fastest)}</p>
+          <JourneyDetails journey={journeys.fastest} />
           <h2>Fewest Transfers</h2>
-          <p>{journeySummary(journeys.fewest_transfers)}</p>
+          <JourneyDetails journey={journeys.fewest_transfers} />
         </section>
       )}
     </main>
