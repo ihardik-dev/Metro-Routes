@@ -132,6 +132,12 @@ export default function App() {
     setError('')
   }
 
+  function swapStations() {
+    setFrom(to)
+    setTo(from)
+    clearJourneys()
+  }
+
   async function findRoute() {
     if (!from || !to || activeRequest.current) return
 
@@ -182,6 +188,14 @@ export default function App() {
           clearJourneys()
         }}
       />
+
+      <button
+        type="button"
+        disabled={!from || !to}
+        onClick={swapStations}
+      >
+        Swap
+      </button>
 
       <button
         className="find-route"
