@@ -75,10 +75,19 @@ function JourneyDetails({ journey }: { journey: Journey | null }) {
 
             return (
               <li key={`${leg.kind}-${leg.line}-${first.id}-${last.id}-${index}`}>
-                <strong>
-                  {formatLineName(leg.line)} Line{direction}
-                </strong>
-                : {first.name} → {last.name} ({stopCount} {stopLabel})
+                <details open>
+                  <summary>
+                    <strong>
+                      {formatLineName(leg.line)} Line{direction}
+                    </strong>
+                    : {first.name} → {last.name} ({stopCount} {stopLabel})
+                  </summary>
+                  <ul>
+                    {leg.stops.map((stop, stopIndex) => (
+                      <li key={`${stop.id}-${stopIndex}`}>{stop.name}</li>
+                    ))}
+                  </ul>
+                </details>
               </li>
             )
           })}
