@@ -48,6 +48,23 @@ function formatLineName(line: string) {
   return line.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
+function sameJourney(a: Journey | null, b: Journey | null) {
+  if (!a || !b) return false
+  if (a.total_seconds !== b.total_seconds || a.transfer_count !== b.transfer_count) {
+    return false
+  }
+  if (a.legs.length !== b.legs.length) return false
+
+  return a.legs.every((leg, index) => {
+    const other = b.legs[index]
+    if (leg.kind !== other.kind || leg.stops.length !== other.stops.length) return false
+    if (leg.kind === 'train' && other.kind === 'train') {
+      if (leg.line !== other.line || leg.towards !== other.towards) return false
+    }
+    return leg.stops.every((stop, stopIndex) => stop.id === other.stops[stopIndex].id)
+  })
+}
+
 function JourneyDetails({ journey }: { journey: Journey | null }) {
   if (!journey) return <p>No route found.</p>
 
@@ -178,10 +195,21 @@ export default function App() {
       {error && <p role="alert">{error}</p>}
       {journeys && (
         <section aria-label="Journey results" aria-live="polite">
-          <h2>Fastest</h2>
-          <JourneyDetails journey={journeys.fastest} />
-          <h2>Fewest Transfers</h2>
-          <JourneyDetails journey={journeys.fewest_transfers} />
+          {!journeys.fastest && !journeys.fewest_transfers ? (
+            <p>No route found.</p>
+          ) : sameJourney(journeys.fastest, journeys.fewest_transfers) ? (
+            <>
+              <h2>Fastest &amp; Fewest Transfers Route</h2>
+              <JourneyDetails journey={journeys.fastest} />
+            </>
+          ) : (
+            <>
+              <h2>Fastest Route</h2>
+              <JourneyDetails journey={journeys.fastest} />
+              <h2>Fewest Transfers Route</h2>
+              <JourneyDetails journey={journeys.fewest_transfers} />
+            </>
+          )}
         </section>
       )}
     </main>
