@@ -143,14 +143,19 @@ export default function App() {
   const [journeys, setJourneys] = useState<JourneyComparison | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const activeRequest = useRef<AbortController | null>(null)
+  const copyTimer = useRef<number | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const originId = params.get('from')
     const destinationId = params.get('to')
     if (!originId || !destinationId) {
-      return () => activeRequest.current?.abort()
+      return () => {
+        activeRequest.current?.abort()
+        if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
+      }
     }
 
     const controller = new AbortController()
@@ -189,8 +194,17 @@ export default function App() {
       controller.abort()
       activeRequest.current?.abort()
       activeRequest.current = null
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
     }
   }, [])
+
+  function clearCopyStatus() {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current)
+      copyTimer.current = null
+    }
+    setCopyStatus('idle')
+  }
 
   function clearJourneys() {
     activeRequest.current?.abort()
@@ -198,7 +212,22 @@ export default function App() {
     setJourneys(null)
     setLoading(false)
     setError('')
+    clearCopyStatus()
     clearRouteUrl()
+  }
+
+  async function copyLink() {
+    clearCopyStatus()
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopyStatus('copied')
+    } catch {
+      setCopyStatus('error')
+    }
+    copyTimer.current = window.setTimeout(() => {
+      setCopyStatus('idle')
+      copyTimer.current = null
+    }, 2000)
   }
 
   function swapStations() {
@@ -272,6 +301,15 @@ export default function App() {
       {error && <p role="alert">{error}</p>}
       {journeys && (
         <section aria-label="Journey results" aria-live="polite">
+          {(journeys.fastest || journeys.fewest_transfers) && (
+            <button type="button" onClick={copyLink}>
+              {copyStatus === 'copied'
+                ? 'Link copied'
+                : copyStatus === 'error'
+                  ? 'Could not copy'
+                  : 'Copy link'}
+            </button>
+          )}
           {!journeys.fastest && !journeys.fewest_transfers ? (
             <p>No route found.</p>
           ) : sameJourney(journeys.fastest, journeys.fewest_transfers) ? (
