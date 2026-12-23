@@ -114,6 +114,29 @@ function JourneyDetails({ journey }: { journey: Journey | null }) {
   )
 }
 
+function setRouteUrl(originId: string, destinationId: string) {
+  const params = new URLSearchParams({ from: originId, to: destinationId })
+  window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
+}
+
+function clearRouteUrl() {
+  window.history.replaceState(null, '', window.location.pathname)
+}
+
+async function fetchJourneys(
+  originId: string,
+  destinationId: string,
+  signal: AbortSignal,
+): Promise<JourneyComparison> {
+  const params = new URLSearchParams({
+    origin_id: originId,
+    destination_id: destinationId,
+  })
+  const response = await fetch(`/journeys?${params}`, { signal })
+  if (!response.ok) throw new Error('Journey search failed')
+  return response.json()
+}
+
 export default function App() {
   const [from, setFrom] = useState<Station | null>(null)
   const [to, setTo] = useState<Station | null>(null)
@@ -122,7 +145,52 @@ export default function App() {
   const [error, setError] = useState('')
   const activeRequest = useRef<AbortController | null>(null)
 
-  useEffect(() => () => activeRequest.current?.abort(), [])
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const originId = params.get('from')
+    const destinationId = params.get('to')
+    if (!originId || !destinationId) {
+      return () => activeRequest.current?.abort()
+    }
+
+    const controller = new AbortController()
+    activeRequest.current = controller
+
+    async function loadSharedRoute() {
+      setLoading(true)
+      setError('')
+
+      try {
+        const results = await fetchJourneys(originId!, destinationId!, controller.signal)
+        if (controller.signal.aborted) return
+
+        const stops = (results.fastest ?? results.fewest_transfers)?.stops
+        if (stops && stops.length > 0) {
+          const origin = stops[0]
+          const destination = stops[stops.length - 1]
+          setFrom({ id: origin.id, name: origin.name, lines: [] })
+          setTo({ id: destination.id, name: destination.name, lines: [] })
+        }
+        setJourneys(results)
+      } catch {
+        if (!controller.signal.aborted) {
+          setError('Could not load the shared route. Try again.')
+        }
+      } finally {
+        if (activeRequest.current === controller) {
+          activeRequest.current = null
+          setLoading(false)
+        }
+      }
+    }
+
+    void loadSharedRoute()
+    return () => {
+      controller.abort()
+      activeRequest.current?.abort()
+      activeRequest.current = null
+    }
+  }, [])
 
   function clearJourneys() {
     activeRequest.current?.abort()
@@ -130,6 +198,7 @@ export default function App() {
     setJourneys(null)
     setLoading(false)
     setError('')
+    clearRouteUrl()
   }
 
   function swapStations() {
@@ -148,17 +217,11 @@ export default function App() {
     setError('')
 
     try {
-      const params = new URLSearchParams({
-        origin_id: from.id,
-        destination_id: to.id,
-      })
-      const response = await fetch(`/journeys?${params}`, {
-        signal: controller.signal,
-      })
-      if (!response.ok) throw new Error('Journey search failed')
-
-      const results: JourneyComparison = await response.json()
-      if (!controller.signal.aborted) setJourneys(results)
+      const results = await fetchJourneys(from.id, to.id, controller.signal)
+      if (!controller.signal.aborted) {
+        setJourneys(results)
+        setRouteUrl(from.id, to.id)
+      }
     } catch {
       if (!controller.signal.aborted) setError('Could not find a route. Try again.')
     } finally {
