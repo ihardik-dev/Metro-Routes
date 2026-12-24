@@ -114,6 +114,9 @@ function JourneyDetails({ journey }: { journey: Journey | null }) {
   )
 }
 
+const EXAMPLE_FROM: Station = { id: '58', name: 'Green Park', lines: [] }
+const EXAMPLE_TO: Station = { id: '137', name: 'Tughlakabad Station', lines: [] }
+
 function setRouteUrl(originId: string, destinationId: string) {
   const params = new URLSearchParams({ from: originId, to: destinationId })
   window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
@@ -236,20 +239,21 @@ export default function App() {
     clearJourneys()
   }
 
-  async function findRoute() {
-    if (!from || !to || activeRequest.current) return
+  async function loadRoute(origin: Station, destination: Station) {
+    if (activeRequest.current) return
 
     const controller = new AbortController()
     activeRequest.current = controller
     setLoading(true)
     setJourneys(null)
     setError('')
+    clearCopyStatus()
 
     try {
-      const results = await fetchJourneys(from.id, to.id, controller.signal)
+      const results = await fetchJourneys(origin.id, destination.id, controller.signal)
       if (!controller.signal.aborted) {
         setJourneys(results)
-        setRouteUrl(from.id, to.id)
+        setRouteUrl(origin.id, destination.id)
       }
     } catch {
       if (!controller.signal.aborted) setError('Could not find a route. Try again.')
@@ -259,6 +263,18 @@ export default function App() {
         setLoading(false)
       }
     }
+  }
+
+  function findRoute() {
+    if (!from || !to) return
+    void loadRoute(from, to)
+  }
+
+  function tryExample() {
+    clearJourneys()
+    setFrom(EXAMPLE_FROM)
+    setTo(EXAMPLE_TO)
+    void loadRoute(EXAMPLE_FROM, EXAMPLE_TO)
   }
 
   return (
@@ -287,6 +303,13 @@ export default function App() {
         onClick={swapStations}
       >
         Swap
+      </button>
+
+      <button
+        type="button"
+        onClick={tryExample}
+      >
+        Try example
       </button>
 
       <button
